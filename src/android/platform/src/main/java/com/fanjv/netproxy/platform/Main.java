@@ -96,27 +96,11 @@ public final class Main {
     }
 
     private static JSONObject apps(Context context, File cache) throws Exception {
-        // 字体与图标渲染是可选增强：部分 ROM 的 app_process 环境下 sSystemFontMap 为空或
-        // loadPreinstalledSystemFontMap 缺失，此时跳过字体准备，应用标签与图标仍可枚举，
-        // 图标渲染失败由 writeIcon 的调用处兜底为占位图，绝不能因此阻断整个应用清单。
-        try {
-            Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
-            fontMap.setAccessible(true);
-            Map<?, ?> fonts = (Map<?, ?>) fontMap.get(null);
-            Typeface font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
-            if (font == null) {
-                Typeface.class.getMethod("loadPreinstalledSystemFontMap").invoke(null);
-                fonts = (Map<?, ?>) fontMap.get(null);
-                font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
-            }
-            if (font != null) {
-                Method setDefault = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
-                setDefault.setAccessible(true);
-                setDefault.invoke(null, font);
-            }
-        } catch (Throwable ignored) {
-            // 字体环境不可用不阻断应用枚举。
-        }
+        // 字体准备：正常初始化默认字体供图标渲染；app_process 环境下字体系统可能
+        // 根本不存在（sSystemFontMap 字段或 loadPreinstalledSystemFontMap 方法缺失），
+        // 此时降级跳过（图标留空）而不阻断应用枚举；字体已加载但损坏（未解析句柄、
+        // 注册失败）仍按原语义抛异常防御，避免用坏字体渲染。
+        prepareFonts();
         UserManager manager = context.getSystemService(UserManager.class);
         List<?> users = (List<?>) UserManager.class.getMethod("getUsers").invoke(manager);
         JSONArray result = new JSONArray();
@@ -142,6 +126,36 @@ public final class Main {
             if ((name.matches("[a-f0-9]{64}\\.png") && !retained.contains(name)) || name.matches("[a-f0-9]{64}\\.png\\..+\\.tmp")) file.delete();
         }
         return new JSONObject().put("users", result);
+    }
+
+    // prepareFonts 初始化默认字体供应用标签与图标渲染。
+    //
+    // 降级语义：sSystemFontMap 字段或 loadPreinstalledSystemFontMap 方法在 app_process
+    // 环境下可能不存在（反射抛 NoSuchFieldException / NoSuchMethodException），此时直接
+    // 返回，图标渲染会在 writeIcon 调用处兜底为占位图，不阻断应用枚举。
+    //
+    // 防御语义：字体系统存在但加载失败（font 仍为空）或注册失败（未解析句柄、
+    // failRegistration）时，仍按原逻辑抛异常，避免用坏字体渲染导致崩溃。
+    private static void prepareFonts() throws Exception {
+        Typeface font;
+        try {
+            Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
+            fontMap.setAccessible(true);
+            Map<?, ?> fonts = (Map<?, ?>) fontMap.get(null);
+            font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
+            if (font == null) {
+                Typeface.class.getMethod("loadPreinstalledSystemFontMap").invoke(null);
+                fonts = (Map<?, ?>) fontMap.get(null);
+                font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
+            }
+        } catch (NoSuchFieldException | NoSuchMethodException unavailable) {
+            // 字体系统在本进程不可用，降级为不渲染图标。
+            return;
+        }
+        if (font == null) throw new IllegalStateException();
+        Method setDefault = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
+        setDefault.setAccessible(true);
+        setDefault.invoke(null, font);
     }
 
     private static JSONObject userApps(Context context, int user, File cache, Set<String> retained,
