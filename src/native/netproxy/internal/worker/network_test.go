@@ -137,8 +137,8 @@ func TestNetworkWatcherDebouncesStateChanges(t *testing.T) {
 			NetworkStateReader:      read,
 			NetworkEventSource:      channelNetworkEventSource(events),
 			NetworkDebounceInterval: 20 * time.Millisecond,
-			NetworkEvaluate: func(_ context.Context, _, ssid string) error {
-				evaluated <- ssid
+			NetworkEvaluate: func(_ context.Context, state NetworkState) error {
+				evaluated <- state.SSID
 				return nil
 			},
 		}, log.New(io.Discard, "", 0))
@@ -199,7 +199,7 @@ func TestNetworkWatcherDoesNotReadStateWithoutEvents(t *testing.T) {
 				reads++
 				return NetworkState{NetworkType: "not_wifi"}, nil
 			},
-			NetworkEvaluate: func(context.Context, string, string) error { return nil },
+			NetworkEvaluate: func(context.Context, NetworkState) error { return nil },
 		}, log.New(io.Discard, "", 0))
 		close(done)
 	}()
@@ -236,8 +236,8 @@ func TestNetworkWatcherQueuesLatestWithoutCancellingApply(t *testing.T) {
 				reads++
 				return state, nil
 			},
-			NetworkEvaluate: func(ctx context.Context, _, ssid string) error {
-				if ssid == "A" {
+			NetworkEvaluate: func(ctx context.Context, state NetworkState) error {
+				if state.SSID == "A" {
 					close(firstStarted)
 					select {
 					case <-ctx.Done():
@@ -247,7 +247,7 @@ func TestNetworkWatcherQueuesLatestWithoutCancellingApply(t *testing.T) {
 						return nil
 					}
 				}
-				latestEvaluated <- ssid
+				latestEvaluated <- state.SSID
 				return nil
 			},
 			NetworkDebounceInterval: 5 * time.Millisecond,
@@ -290,7 +290,7 @@ func TestNetworkWatcherSkipsEvaluationWhenStateReadFails(t *testing.T) {
 			NetworkStateReader: func(context.Context) (NetworkState, error) {
 				return NetworkState{}, errors.New("unavailable")
 			},
-			NetworkEvaluate: func(context.Context, string, string) error {
+			NetworkEvaluate: func(context.Context, NetworkState) error {
 				evaluated <- struct{}{}
 				return nil
 			},

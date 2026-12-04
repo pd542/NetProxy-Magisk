@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fanjv.netproxy.NetProxyApplication
 import com.fanjv.netproxy.core.module.ModuleAccessViewModel
 import com.fanjv.netproxy.feature.apps.presentation.AppsViewModel
+import com.fanjv.netproxy.feature.chain.presentation.ChainViewModel
 import com.fanjv.netproxy.feature.catalog.presentation.nodes.CatalogNodesViewModel
 import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.SubscriptionDetailsViewModel
 import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.SubscriptionEditorViewModel
@@ -66,6 +67,8 @@ internal class NetProxyViewModelFactory(
                 container.configRepository,
                 writes = container.configurationWrites
             )
+
+            ChainViewModel::class.java -> ChainViewModel(container.chainRepository)
 
             InboundViewModel::class.java -> InboundViewModel(container.inboundRepository,
                 writes = container.configurationWrites)

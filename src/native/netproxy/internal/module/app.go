@@ -701,24 +701,25 @@ func UpdateAllSubscriptions(ctx context.Context, options Options) (result worker
 
 func workerOptions(options Options) worker.Options {
 	workerOptions := worker.Options{
-		Root:                options.CatalogRoot,
-		ProgressDir:         options.ProgressDir,
-		TransferContext:     options.TransferContext,
-		PIDFile:             options.WorkerPIDFile,
-		LogFile:             options.WorkerLogFile,
-		ModuleConfig:        options.ModuleConfig,
-		APIConfig:           paths.New(options.ModuleDir).APIConfig(),
-		SingBoxPath:         options.SingBoxPath,
-		ServiceAddress:      options.ServiceAddress,
-		ServiceSecret:       options.ServiceSecret,
-		NetworkWatchEnabled: true,
-		GuardProviderCommit: ProviderCommitGuard(options),
+		Root:                  options.CatalogRoot,
+		ProgressDir:           options.ProgressDir,
+		TransferContext:       options.TransferContext,
+		PIDFile:               options.WorkerPIDFile,
+		LogFile:               options.WorkerLogFile,
+		ModuleConfig:          options.ModuleConfig,
+		APIConfig:             paths.New(options.ModuleDir).APIConfig(),
+		SingBoxPath:           options.SingBoxPath,
+		ServiceAddress:        options.ServiceAddress,
+		ServiceSecret:         options.ServiceSecret,
+		NetworkWatchEnabled:   true,
+		NetworkWatchForChains: chainsEnabledForWatch(options),
+		GuardProviderCommit:   ProviderCommitGuard(options),
 		SyncCatalog: func(ctx context.Context, groupID string, structureChanged bool) (string, bool, error) {
 			return SyncCatalog(ctx, options, groupID, structureChanged)
 		},
 		Now: time.Now,
-		NetworkEvaluate: func(ctx context.Context, networkType, ssid string) error {
-			_, err := EvaluateNetwork(ctx, options, networkType, ssid)
+		NetworkEvaluate: func(ctx context.Context, state worker.NetworkState) error {
+			_, err := EvaluateNetworkState(ctx, options, state)
 			return err
 		},
 	}
@@ -730,6 +731,17 @@ func workerOptions(options Options) worker.Options {
 		}
 	}
 	return workerOptions
+}
+
+// chainsEnabledForWatch 判断链路管理是否启用，用于决定是否在网络事件到达时触发链路切换。
+//
+// 链路配置读取失败时按关闭处理，避免因配置损坏而让后台 Worker 持续空转监听网络。
+func chainsEnabledForWatch(options Options) bool {
+	chains, err := LoadChains(options)
+	if err != nil {
+		return false
+	}
+	return chains.Enabled && len(chains.Chains) > 0
 }
 
 // RecordActivity 仅记录公共客户端的活跃；停服入口不能为统计重新启动 Worker。

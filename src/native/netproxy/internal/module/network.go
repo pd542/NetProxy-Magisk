@@ -41,6 +41,76 @@ func EvaluateNetwork(ctx context.Context, options Options, networkType, ssid str
 	return evaluateNetwork(ctx, options, networkType, ssid, service.ProcessRunning(options.SingBoxPath))
 }
 
+// EvaluateNetworkState 应用一次携带完整身份（MCC/MNC/ICCID/ActiveInterface）的网络事件。
+//
+// 与 EvaluateNetwork 的区别在于它把网络事件直接接到链路选择：
+// 当链路管理启用且命中的链路因网络身份变化而改变时，触发运行时配置重载，
+// 从而让“切换 SIM / 切换 Wi-Fi 自动切换链路”闭环生效。
+func EvaluateNetworkState(ctx context.Context, options Options, state worker.NetworkState) (result NetworkEvaluation, err error) {
+	options, release, err := lockModeConfig(ctx, options)
+	if err != nil {
+		return result, err
+	}
+	defer release()
+
+	networkType := strings.TrimSpace(strings.ToLower(state.NetworkType))
+	if networkType != "wifi" && networkType != "not_wifi" {
+		return result, errors.New("网络类型必须是 wifi 或 not_wifi")
+	}
+	// 先应用 Wi-Fi 策略（直连/代理模式切换）。
+	result, err = evaluateNetwork(ctx, options, networkType, state.SSID, service.ProcessRunning(options.SingBoxPath))
+	if err != nil {
+		return result, err
+	}
+	// 再评估链路：网络身份变化时重新选链，命中链路变化则重载运行时配置。
+	if err := reapplyChainOnNetworkChange(ctx, options, state); err != nil {
+		return result, fmt.Errorf("网络切换时重选链路失败: %w", err)
+	}
+	return result, nil
+}
+
+// reapplyChainOnNetworkChange 在网络事件到达时重新解析链路，命中变化才触发重载。
+//
+// 链路管理关闭或代理未运行时直接返回；链路选择依赖完整 NetworkState（含运营商信息），
+// 因此这里复用 readNetworkIdentity 的字段，避免再读一次系统状态。
+func reapplyChainOnNetworkChange(ctx context.Context, options Options, state worker.NetworkState) error {
+	chains, err := LoadChains(options)
+	if err != nil {
+		return err
+	}
+	if !chains.Enabled {
+		return nil
+	}
+	if !service.ProcessRunning(options.SingBoxPath) {
+		return nil
+	}
+	identity := NetworkIdentity{
+		NetworkType: state.NetworkType,
+		SSID:        state.SSID,
+		MCC:         state.MCC,
+		MNC:         state.MNC,
+		ICCID:       state.ICCID,
+	}
+	chain, selection := selectChain(chains, identity)
+	// 比较上次记录的选择，链路未变化则无需重载，避免每次网络抖动都重启核心。
+	// selectChain 阶段只确定命中的链路名与 hops，Entry 由 buildChainPlan 生成，
+	// 因此这里以“命中的链路名 + 是否回退 + hops 序列”作为变化指纹。
+	previous, _ := ReadChainState(chainStatePath(options))
+	changed := previous.Chain != selection.Chain || previous.Fallback != selection.Fallback
+	if selection.Active {
+		changed = changed || !slices.Equal(previous.Hops, selection.Hops)
+	} else {
+		// 回退场景：hops 为空，仅比较链路名与 fallback 目标。
+		changed = changed || previous.Active
+	}
+	if !changed {
+		return nil
+	}
+	_ = chain
+	logService(options, "INFO", "chain.network", "changed", "网络身份变化导致链路切换: %s", selection.Chain)
+	return reloadNetworkConfig(ctx, options)
+}
+
 // 调用方已持有生命周期与配置锁，启动、重载和手动模式保存显式复用该路径。
 func syncConfiguredMode(ctx context.Context, options Options) (NetworkEvaluation, error) {
 	result, err := configuredNetwork(ctx, options)

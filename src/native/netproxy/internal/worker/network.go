@@ -276,7 +276,7 @@ func evaluateNetworkState(parent context.Context, options Options, state Network
 	}
 	ctx, cancel := context.WithTimeout(parent, networkEvaluateTimeout)
 	defer cancel()
-	return options.NetworkEvaluate(ctx, state.NetworkType, state.SSID)
+	return options.NetworkEvaluate(ctx, state)
 }
 
 type activeNetworkReader func(context.Context) (string, error)

@@ -10,6 +10,7 @@ import com.fanjv.netproxy.core.module.ServiceRepository
 import com.fanjv.netproxy.core.ui.userMessage
 import com.fanjv.netproxy.feature.apps.data.AppPackageRepository
 import com.fanjv.netproxy.feature.apps.data.AppPolicyRepository
+import com.fanjv.netproxy.feature.chain.data.ChainRepository
 import com.fanjv.netproxy.feature.catalog.data.NodeImportStore
 import com.fanjv.netproxy.feature.catalog.data.NodeRepository
 import com.fanjv.netproxy.feature.catalog.data.SubscriptionRepository
@@ -31,6 +32,7 @@ internal class AppContainer(context: Context) {
     val subscriptionRepository = SubscriptionRepository(apiClient)
     val configRepository = ConfigRepository(apiClient,
         awaitPendingWrites = configurationWrites::await)
+    val chainRepository = ChainRepository(apiClient)
     val policyRepository = PolicyRepository(apiClient, configRepository)
     val policyDelayStore = PolicyDelayStore(appContext.getSharedPreferences("policy_delays", Context.MODE_PRIVATE))
     val appPolicyRepository = AppPolicyRepository(configRepository)

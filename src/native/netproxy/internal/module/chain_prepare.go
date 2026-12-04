@@ -9,6 +9,7 @@ import (
 
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/catalog"
 	moduleconfig "github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/config"
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/paths"
 )
 
 // prepareChainPlan 读取链路配置与节点池，生成 sing-box 出站与路由规则。
@@ -63,9 +64,12 @@ func prepareChainPlan(ctx context.Context, options Options, runtime catalog.Runt
 	return &plan, nil
 }
 
-// loadChainNodes 从分组 provider.json 中取出链路用到的节点原始出站定义。
+// loadChainNodes 从分组 provider.json 与主配置 outbounds 中取出链路用到的原始出站定义。
 //
 // 只加载链路实际引用的 tag，避免为一次性切换读取整个节点池。
+// 除具体节点外，还支持引用主配置里已声明的策略组（selector/urltest/loadbalance）
+// 或 direct/block 等原生出站：这类“组”作为出口跳时无需克隆节点，
+// 而是直接作为 detour 目标，使链路出口随节点面板的选择动态改道。
 func loadChainNodes(ctx context.Context, options Options, hops []string) (map[string]jsontext.Value, error) {
 	wanted := make(map[string]bool, len(hops))
 	for _, hop := range hops {
@@ -77,6 +81,8 @@ func loadChainNodes(ctx context.Context, options Options, hops []string) (map[st
 	if len(wanted) == 0 {
 		return nodes, nil
 	}
+	// 先读主配置的原生出站，让链路出口跳可以指向 selector/urltest 组。
+	loadNativeOutbounds(ctx, options, wanted, nodes)
 	entries, err := os.ReadDir(options.CatalogRoot)
 	if err != nil {
 		return nil, err
@@ -117,4 +123,32 @@ func loadChainNodes(ctx context.Context, options Options, hops []string) (map[st
 		}
 	}
 	return nodes, nil
+}
+
+// loadNativeOutbounds 把主配置 outbounds 中链路引用的 tag 加入节点集合。
+//
+// 策略组（selector/urltest/loadbalance）与 direct/block 出站可直接作为链路的一跳，
+// 它们不会在 provider.json 里出现，因此必须从主配置读取原始 JSON。
+func loadNativeOutbounds(ctx context.Context, options Options, wanted map[string]bool, nodes map[string]jsontext.Value) {
+	content, err := os.ReadFile(paths.SingBoxConfig(options.SingBoxDir))
+	if err != nil {
+		return
+	}
+	var document struct {
+		Outbounds []jsontext.Value `json:"outbounds"`
+	}
+	if err := json.Unmarshal(content, &document); err != nil {
+		return
+	}
+	for _, outbound := range document.Outbounds {
+		var head struct {
+			Tag string `json:"tag"`
+		}
+		if err := json.Unmarshal(outbound, &head); err != nil || head.Tag == "" {
+			continue
+		}
+		if wanted[head.Tag] {
+			nodes[head.Tag] = outbound
+		}
+	}
 }

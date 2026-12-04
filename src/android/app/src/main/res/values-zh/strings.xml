@@ -269,6 +269,25 @@
     <string name="inbound_settings_summary">配置透明代理接管与分应用策略</string>
     <string name="network_matching">网络匹配</string>
     <string name="network_matching_summary">按 Wi-Fi 名称匹配代理策略</string>
+    <string name="chain_settings">代理链路</string>
+    <string name="chain_settings_summary">配置链式代理跳数与按网络分流</string>
+    <string name="chain_read_failed">无法读取代理链路</string>
+    <string name="chain_save">保存</string>
+    <string name="chain_master">链路管理</string>
+    <string name="chain_master_switch">启用链路管理</string>
+    <string name="chain_fallback_chain">回退链路</string>
+    <string name="chain_global_min_hops">最少跳数（全局）</string>
+    <string name="chain_add">添加链路</string>
+    <string name="chain_delete">删除</string>
+    <string name="chain_edit">编辑</string>
+    <string name="chain_collapse">收起</string>
+    <string name="chain_priority">优先级</string>
+    <string name="chain_hops">跳列表（逗号分隔）</string>
+    <string name="chain_match_network_type">网络类型</string>
+    <string name="chain_match_ssid">SSID（逗号分隔）</string>
+    <string name="chain_match_mcc">MCC（逗号分隔）</string>
+    <string name="chain_match_mnc">MNC（逗号分隔）</string>
+    <string name="chain_match_iccid">ICCID（逗号分隔）</string>
     <string name="auto_start">开机自启</string>
     <string name="auto_start_summary">系统启动时自动开启服务</string>
 

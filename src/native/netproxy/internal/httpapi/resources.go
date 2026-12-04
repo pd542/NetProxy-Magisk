@@ -65,6 +65,7 @@ func (s *Server) registerResources() {
 	s.route("GET /api/v1/config", resourceReadTimeout, false, s.readConfig)
 	s.route("PUT /api/v1/config", resourceWriteTimeout, true, s.saveConfig)
 	s.route("POST /api/v1/config/validate", resourceWriteTimeout, true, s.validateConfig)
+	s.registerChain()
 	s.route("GET /api/v1/network/wifi-list", resourceReadTimeout, false, s.listWiFi)
 	s.route("GET /api/v1/app-policy", resourceReadTimeout, false, s.readAppPolicy)
 	s.route("POST /api/v1/diagnostics/ebpf", resourceWriteTimeout, true, s.probeEBPF)

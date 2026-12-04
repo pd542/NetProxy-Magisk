@@ -205,7 +205,12 @@ func fallbackSelection(chains moduleconfig.Chains, selection ChainSelection, ski
 	return selection
 }
 
-// chainOutbounds 逐跳克隆节点并串联 detour，返回入口出站标签。
+// chainOutbounds 逐跳串联出站并返回入口出站标签。
+//
+// 具体节点（provider 中的 ss/trojan/vless/http/socks 等）会被克隆并重命名，
+// 通过 detour 指向下一跳实现串联；而原生出站（selector/urltest/loadbalance/
+// direct/block）作为一跳时不生成新出站，只把“后续跳的目标”设为它的原始 tag，
+// 这样“出口跳指向节点面板的策略组”时，面板切换 Selected 无需重建配置即可改道。
 func chainOutbounds(name string, hops []string, nodes map[string]jsontext.Value) ([]jsontext.Value, string, error) {
 	entries := make([]jsontext.Value, 0, len(hops))
 	next := ""
@@ -213,26 +218,64 @@ func chainOutbounds(name string, hops []string, nodes map[string]jsontext.Value)
 	for index := len(hops) - 1; index >= 0; index-- {
 		hop := hops[index]
 		tag := chainHopTag(name, index)
-		var entry jsontext.Value
-		var err error
-		if hop == DirectTag {
+		switch {
+		case hop == DirectTag:
+			// direct 作为一跳：生成独立 direct 出站，保持历史行为一致。
 			content, marshalErr := json.Marshal(map[string]any{"type": "direct", "tag": tag})
 			if marshalErr != nil {
 				return nil, "", marshalErr
 			}
-			entry = jsontext.Value(content)
-		} else {
-			entry, err = cloneNodeWithDetour(nodes[hop], tag, next)
+			entries = append(entries, jsontext.Value(content))
+			next = tag
+		case isNativeOutbound(nodes[hop]):
+			// 策略组/block 等原生出站作为一跳：不克隆，直接引用原始 tag，
+			// 上一跳的 detour 指向该原始 tag，面板切换 Selected 即时生效。
+			next = originalOutboundTag(nodes[hop])
+		default:
+			entry, err := cloneNodeWithDetour(nodes[hop], tag, next)
 			if err != nil {
 				return nil, "", err
 			}
+			entries = append(entries, entry)
+			next = tag
 		}
-		entries = append(entries, entry)
-		next = tag
 	}
 	// 反向构建后倒序，保持与链路定义一致的阅读顺序。
 	slices.Reverse(entries)
 	return entries, next, nil
+}
+
+// isNativeOutbound 判断一个出站定义是否为“原生出站”而非具体节点。
+//
+// 原生出站（selector/urltest/loadbalance/direct/block）作为链路的一跳时应
+// 直接引用原始 tag，而非克隆重命名；具体节点协议则走克隆串联路径。
+func isNativeOutbound(node jsontext.Value) bool {
+	if len(node) == 0 {
+		return false
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(node, &head); err != nil {
+		return false
+	}
+	switch head.Type {
+	case "selector", "urltest", "loadbalance", "direct", "block", "dns":
+		return true
+	default:
+		return false
+	}
+}
+
+// originalOutboundTag 返回原生出站定义中的原始 tag。
+func originalOutboundTag(node jsontext.Value) string {
+	var head struct {
+		Tag string `json:"tag"`
+	}
+	if err := json.Unmarshal(node, &head); err != nil {
+		return ""
+	}
+	return head.Tag
 }
 
 // cloneNodeWithDetour 复制节点原始 JSON，替换 tag 并写入 detour。

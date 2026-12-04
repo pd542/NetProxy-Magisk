@@ -69,6 +69,7 @@ import com.fanjv.netproxy.feature.kernel.presentation.SingBoxKernelSettingsScree
 import com.fanjv.netproxy.feature.logs.presentation.LogsScreen
 import com.fanjv.netproxy.feature.inbound.presentation.InboundSettingsScreen
 import com.fanjv.netproxy.feature.settings.presentation.NetworkMatchingScreen
+import com.fanjv.netproxy.feature.chain.presentation.ChainScreen
 import com.fanjv.netproxy.feature.routing.presentation.RoutingRulesScreen
 import com.fanjv.netproxy.feature.settings.presentation.SettingsScreen
 import com.fanjv.netproxy.feature.theme.presentation.ThemeSettingsScreen
@@ -87,6 +88,7 @@ import com.fanjv.netproxy.navigation.Route.NodeEdit
 import com.fanjv.netproxy.navigation.Route.PolicyGroupEdit
 import com.fanjv.netproxy.navigation.Route.InboundSettings
 import com.fanjv.netproxy.navigation.Route.NetworkMatching
+import com.fanjv.netproxy.navigation.Route.Chain
 import com.fanjv.netproxy.navigation.Route.RoutingRules
 import com.fanjv.netproxy.navigation.Route.SubscriptionDetails
 import com.fanjv.netproxy.navigation.Route.SubscriptionEdit
@@ -237,6 +239,11 @@ internal fun NetProxyApp(themeViewModel: ThemeViewModel) {
                 entry<NetworkMatching> {
                     ModulePage(R.string.network_matching, R.string.network_read_failed, { navigator.pop() }) {
                         NetworkMatchingScreen(onBack = { navigator.pop() })
+                    }
+                }
+                entry<Chain> {
+                    ModulePage(R.string.chain_settings, R.string.chain_read_failed, { navigator.pop() }) {
+                        ChainScreen(onBack = { navigator.pop() })
                     }
                 }
                 entry<RoutingRules> {

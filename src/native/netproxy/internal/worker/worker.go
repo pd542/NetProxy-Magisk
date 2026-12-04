@@ -74,11 +74,13 @@ type Options struct {
 	// TransferContext 只向订阅网络下载传递服务生命周期取消。
 	TransferContext context.Context
 	// PersistedBeforeUpdate 表示订阅编辑已保存设置，更新失败时不得误报为未保存。
-	PersistedBeforeUpdate   bool
-	NetworkWatchEnabled     bool
+	PersistedBeforeUpdate bool
+	NetworkWatchEnabled   bool
+	// NetworkWatchForChains 表示即使 Wi-Fi 策略未启用，也要监听网络事件以触发链路切换。
+	NetworkWatchForChains   bool
 	SyncCatalog             func(context.Context, string, bool) (string, bool, error)
 	GuardProviderCommit     func(string, provider.Document) (func(), error)
-	NetworkEvaluate         func(context.Context, string, string) error
+	NetworkEvaluate         func(context.Context, NetworkState) error
 	NetworkEventSource      NetworkEventSource
 	NetworkStateReader      NetworkStateReader
 	NetworkDebounceInterval time.Duration
@@ -179,7 +181,7 @@ func Run(ctx context.Context, options Options, wake <-chan struct{}, logger *log
 				configErr = err
 				watch = false
 			} else {
-				watch = module.WiFi.Enabled
+				watch = module.WiFi.Enabled || options.NetworkWatchForChains
 			}
 		}
 		if networkWatchEnabled != watch {

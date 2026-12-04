@@ -13,12 +13,13 @@ import (
 
 // ChainStatus 是 CLI 与面板共用的链路状态视图。
 type ChainStatus struct {
-	Management ChainSelection `json:"management"`
-	Chains     []ChainSummary `json:"chains"`
-	Fallback   string         `json:"fallback_chain"`
-	MinHops    int            `json:"min_hops"`
-	Enabled    bool           `json:"enabled"`
-	ProxyOn    bool           `json:"proxy_enabled"`
+	Management ChainSelection      `json:"management"`
+	Chains     []ChainSummary      `json:"chains"`
+	Config     moduleconfig.Chains `json:"config"`
+	Fallback   string              `json:"fallback_chain"`
+	MinHops    int                 `json:"min_hops"`
+	Enabled    bool                `json:"enabled"`
+	ProxyOn    bool                `json:"proxy_enabled"`
 }
 
 // ChainSummary 是单条链路的精简描述。
@@ -50,6 +51,7 @@ func ReadChainStatus(ctx context.Context, options Options) (ChainStatus, error) 
 	return ChainStatus{
 		Management: state,
 		Chains:     summarizeChains(chains),
+		Config:     chains,
 		Fallback:   chains.FallbackChain,
 		MinHops:    chains.MinHops,
 		Enabled:    chains.Enabled,
@@ -159,6 +161,20 @@ func SetChainEnabled(ctx context.Context, options Options, name string, enabled 
 func SetChainsEnabled(ctx context.Context, options Options, enabled bool) (ChainStatus, error) {
 	return updateChains(ctx, options, func(chains *moduleconfig.Chains) error {
 		chains.Enabled = enabled
+		return nil
+	})
+}
+
+// ApplyChains 整份替换链路配置（用于编辑器保存）并在代理运行时重载。
+//
+// 与 updateChains 的区别在于它接收完整配置对象而非闭包修改，
+// 便于 HTTP 层把客户端提交的整个 chains.json 直接落地。
+func ApplyChains(ctx context.Context, options Options, chains moduleconfig.Chains) (ChainStatus, error) {
+	if err := chains.Validate(); err != nil {
+		return ChainStatus{}, err
+	}
+	return updateChains(ctx, options, func(existing *moduleconfig.Chains) error {
+		*existing = chains
 		return nil
 	})
 }

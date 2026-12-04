@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ContactPage
 import androidx.compose.material.icons.rounded.Memory
@@ -125,6 +126,21 @@ internal fun SettingsScreen(
                                     )
                                 },
                                 onClick = { navigator.push(Route.NetworkMatching) }
+                            )
+                        },
+                        CardItem("chain") {
+                            ArrowPreference(
+                                title = stringResource(R.string.chain_settings),
+                                summary = stringResource(R.string.chain_settings_summary),
+                                startAction = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Link,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(end = 6.dp),
+                                        tint = colorScheme.onBackground
+                                    )
+                                },
+                                onClick = { navigator.push(Route.Chain) }
                             )
                         },
                         CardItem("routing") {
