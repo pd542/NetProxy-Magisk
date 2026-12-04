@@ -97,20 +97,27 @@ public final class Main {
     }
 
     private static JSONObject apps(Context context, File cache) throws Exception {
-        // 延迟字体的原始句柄可为 0，由框架 setDefault 解析并注册实际字体。
-        Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
-        fontMap.setAccessible(true);
-        Map<?, ?> fonts = (Map<?, ?>) fontMap.get(null);
-        Typeface font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
-        if (font == null) {
-            Typeface.class.getMethod("loadPreinstalledSystemFontMap").invoke(null);
-            fonts = (Map<?, ?>) fontMap.get(null);
-            font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
+        // 字体与图标渲染是可选增强：部分 ROM 的 app_process 环境下 sSystemFontMap 为空或
+        // loadPreinstalledSystemFontMap 缺失，此时跳过字体准备，应用标签与图标仍可枚举，
+        // 图标渲染失败由 writeIcon 的调用处兜底为占位图，绝不能因此阻断整个应用清单。
+        try {
+            Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
+            fontMap.setAccessible(true);
+            Map<?, ?> fonts = (Map<?, ?>) fontMap.get(null);
+            Typeface font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
+            if (font == null) {
+                Typeface.class.getMethod("loadPreinstalledSystemFontMap").invoke(null);
+                fonts = (Map<?, ?>) fontMap.get(null);
+                font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
+            }
+            if (font != null) {
+                Method setDefault = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
+                setDefault.setAccessible(true);
+                setDefault.invoke(null, font);
+            }
+        } catch (Throwable ignored) {
+            // 字体环境不可用不阻断应用枚举。
         }
-        if (font == null) throw new IllegalStateException();
-        Method setDefault = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
-        setDefault.setAccessible(true);
-        setDefault.invoke(null, font);
         UserManager manager = context.getSystemService(UserManager.class);
         List<?> users = (List<?>) UserManager.class.getMethod("getUsers").invoke(manager);
         JSONArray result = new JSONArray();
@@ -162,7 +169,13 @@ public final class Main {
         String resources, File cache, Set<String> retained) throws Exception {
         ApplicationInfo info = installed.applicationInfo;
         long version = Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
-        String label = manager.getApplicationLabel(info).toString();
+        String label;
+        try {
+            label = manager.getApplicationLabel(info).toString();
+        } catch (Throwable unavailable) {
+            // 字体或资源环境异常时退回包名，避免单个应用标签失败阻断整个清单。
+            label = info.packageName;
+        }
         String iconKey = "";
         // 缺失图标由管理器显示占位图，系统默认图标仍可能触发厂商原生崩溃。
         if (cache != null && info.icon != 0) {
