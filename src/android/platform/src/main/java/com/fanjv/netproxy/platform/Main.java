@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
+import android.content.pm.Signature;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
@@ -42,6 +43,7 @@ import java.util.concurrent.Future;
 
 public final class Main {
     public static final String MANAGER_PACKAGE = "com.fanjv.netproxy";
+    public static final String MANAGER_CERTIFICATE_SHA256 = "723e324ffc0564c20f51557fde05287d3b8695fa84a53da60b69154fa8458813";
     private static final String AUTHORITY = MANAGER_PACKAGE + ".connection";
     private static final int INPUT_LIMIT = 64 * 1024;
     private static final int ICON_SIZE = 128;
@@ -202,13 +204,13 @@ public final class Main {
     }
 
     private static ProviderInfo verifyManager(PackageManager manager) throws Exception {
-        // 不校验 APK 签名证书：管理器允许使用任意密钥构建（本地自编译 / 自定义签名）。
-        // 仍保留 UID 0、包名唯一、Provider 非导出这三项安全底线，
-        // 防止其他应用包名冲突或导出 Provider 冒充后台交付入口。
-        PackageInfo installed = manager.getPackageInfo(MANAGER_PACKAGE, 0);
+        int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo installed = manager.getPackageInfo(MANAGER_PACKAGE, flags);
         if (installed.applicationInfo == null || installed.applicationInfo.uid / 100000 != 0) throw new SecurityException();
         String[] packages = manager.getPackagesForUid(installed.applicationInfo.uid);
         if (packages == null || packages.length != 1 || !MANAGER_PACKAGE.equals(packages[0])) throw new SecurityException();
+        Signature[] signers = Build.VERSION.SDK_INT >= 28 ? installed.signingInfo.getApkContentsSigners() : installed.signatures;
+        if (signers == null || signers.length != 1 || !MANAGER_CERTIFICATE_SHA256.equals(digest(signers[0].toByteArray()))) throw new SecurityException();
         ProviderInfo provider = manager.resolveContentProvider(AUTHORITY, 0);
         if (provider == null || !MANAGER_PACKAGE.equals(provider.packageName)
             || provider.applicationInfo.uid != installed.applicationInfo.uid || provider.exported) throw new SecurityException();
