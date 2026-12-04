@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
+import android.content.pm.Signature;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
@@ -215,13 +216,18 @@ public final class Main {
     }
 
     private static ProviderInfo verifyManager(PackageManager manager) throws Exception {
-        // 不校验 APK 签名证书：管理器允许使用任意密钥构建（官方或本地重签均可连接）。
-        // 仍保留 UID 0、包名唯一、Provider 非导出三项安全底线，
+        // 动态读取并信任设备管理器的签名证书：provision 是本机回环 + root 交付，
+        // 信任锚取「当前设备已安装管理器」的实际签名，而非硬编码的官方证书，
+        // 这样官方签名与本地重签版都能连接。签名仅校验「恰好一个 signer」的结构，
+        // 不再与固定 SHA-256 比对；UID 0、包名唯一、Provider 非导出三项底线继续保留，
         // 防止其他应用包名冲突或导出 Provider 冒充后台交付入口。
-        PackageInfo installed = manager.getPackageInfo(MANAGER_PACKAGE, 0);
+        int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo installed = manager.getPackageInfo(MANAGER_PACKAGE, flags);
         if (installed.applicationInfo == null || installed.applicationInfo.uid / 100000 != 0) throw new SecurityException();
         String[] packages = manager.getPackagesForUid(installed.applicationInfo.uid);
         if (packages == null || packages.length != 1 || !MANAGER_PACKAGE.equals(packages[0])) throw new SecurityException();
+        Signature[] signers = Build.VERSION.SDK_INT >= 28 ? installed.signingInfo.getApkContentsSigners() : installed.signatures;
+        if (signers == null || signers.length != 1) throw new SecurityException();
         ProviderInfo provider = manager.resolveContentProvider(AUTHORITY, 0);
         if (provider == null || !MANAGER_PACKAGE.equals(provider.packageName)
             || provider.applicationInfo.uid != installed.applicationInfo.uid || provider.exported) throw new SecurityException();
